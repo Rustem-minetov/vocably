@@ -1,0 +1,265 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    String            @id @default(cuid())
+  name                  String?
+  email                 String            @unique
+  emailVerified         DateTime?
+  image                 String?
+  passwordHash          String?
+  theme                 String            @default("system") // "light" | "dark" | "system"
+  sessionLength         Int               @default(12)
+  streakCurrent         Int               @default(0)
+  streakLongest         Int               @default(0)
+  lastPracticeDate      DateTime?
+
+  // Onboarding survey & goal
+  onboardingCompletedAt DateTime?
+  surveySkipped         Boolean           @default(false)
+  surveyReason          String?           // "career" | "travel" | "study" | "reading" | "general"
+  surveyRole            String?           // "student" | "professional" | "freelancer" | "curious"
+  surveyLevel           String?           // "beginner" | "intermediate" | "upper" | "advanced"
+  surveyDailyMinutes    Int?              // 5 | 10 | 20 | 30
+  goalWordCount         Int?
+  goalDeadline          DateTime?
+
+  // Games preferences & daily challenge streak
+  sprintPromptMode       String            @default("alternate") // "russian" | "definition" | "alternate"
+  soundEnabled           Boolean           @default(false)
+  dailyGameStreakCurrent Int               @default(0)
+  dailyGameStreakLongest Int               @default(0)
+  dailyGameLastDate      String?           // "YYYY-MM-DD" (UTC)
+
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  accounts              Account[]
+  sessions              Session[]
+  userWords             UserWord[]
+  practiceSessions      PracticeSession[]
+  createdWords          Word[]            @relation("CreatedWords")
+  wordConfusions        WordConfusion[]
+  spellingErrors        WordSpellingError[]
+  examAttempts          ExamAttempt[]
+  gameResults           GameResult[]
+  dailyChallengeAttempts DailyChallengeAttempt[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
+
+model Word {
+  id           String     @id @default(cuid())
+  english      String
+  partOfSpeech String     @default("noun") // "noun" | "verb" | "adjective" | "adverb"
+  definition   String
+  russian      String
+  example      String     @default("")
+  ipa          String?
+  isSeed       Boolean    @default(false)
+  createdById  String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  createdBy       User?               @relation("CreatedWords", fields: [createdById], references: [id], onDelete: SetNull)
+  userWords       UserWord[]
+  confusionsAsSrc WordConfusion[]     @relation("ConfusionSource")
+  confusionsAsTgt WordConfusion[]     @relation("ConfusionTarget")
+  spellingErrors  WordSpellingError[]
+
+  @@index([english])
+  @@index([partOfSpeech])
+  @@index([isSeed])
+}
+
+model UserWord {
+  id                String    @id @default(cuid())
+  userId            String
+  wordId            String
+  status            String    @default("new") // "new" | "learning" | "known"
+  repetitions       Int       @default(0)
+  intervalDays      Int       @default(0)
+  easeFactor        Float     @default(2.5)
+  dueAt             DateTime  @default(now())
+
+  // Smart weak-word stats
+  attempts          Int       @default(0)
+  correctCount      Int       @default(0)
+  wrongCount        Int       @default(0)
+  spellingFailCount Int       @default(0)
+  avgResponseMs     Int       @default(0)
+  recentHistory     Json      @default("[]") // Last 10: [{ outcome, at, responseMs }]
+  lastErrorAt       DateTime?
+  lastReviewedAt    DateTime?
+  difficultyScore   Float     @default(0) // 0..100 computed by src/lib/difficulty.ts
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, wordId])
+  @@index([userId, status])
+  @@index([userId, dueAt])
+  @@index([userId, difficultyScore])
+}
+
+model WordConfusion {
+  id                 String   @id @default(cuid())
+  userId             String
+  wordId             String
+  confusedWithWordId String
+  count              Int      @default(1)
+  lastAt             DateTime @default(now())
+
+  user             User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word             Word @relation("ConfusionSource", fields: [wordId], references: [id], onDelete: Cascade)
+  confusedWithWord Word @relation("ConfusionTarget", fields: [confusedWithWordId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, wordId, confusedWithWordId])
+  @@index([userId, wordId])
+  @@index([userId, count])
+}
+
+model WordSpellingError {
+  id        String   @id @default(cuid())
+  userId    String
+  wordId    String
+  typed     String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
+
+  @@index([userId, wordId, createdAt])
+}
+
+model PracticeSession {
+  id           String   @id @default(cuid())
+  userId       String
+  mode         String
+  totalItems   Int
+  correctCount Int      @default(0)
+  almostCount  Int      @default(0)
+  wrongCount   Int      @default(0)
+  durationSec  Int      @default(0)
+  completedAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, completedAt])
+}
+
+model ExamAttempt {
+  id             String    @id @default(cuid())
+  userId         String
+  kind           String    @default("final") // "final" | "mock"
+  status         String    @default("in_progress") // "in_progress" | "paused" | "completed"
+  totalItems     Int
+  currentIndex   Int       @default(0)
+  estimatedSec   Int       @default(0)
+  elapsedSec     Int       @default(0)
+  questions      Json      // Serialized ExerciseItem[]
+  answers        Json      @default("[]") // Serialized ExerciseResultPayload[]
+  scorePercent   Int?
+  masteredPct    Int?
+  weakWordIds    Json      @default("[]")
+  startedAt      DateTime  @default(now())
+  pausedAt       DateTime?
+  completedAt    DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, updatedAt])
+}
+
+model GameResult {
+  id           String   @id @default(cuid())
+  userId       String
+  game         String   // "sprint" | "speed" | "daily"
+  mode         String   // "30" | "60" | "90" | "time_60" | "words_25" | "words_50" | "daily"
+  sourceLabel  String   @default("All words")
+  score        Int      @default(0)
+  wpm          Float    @default(0)
+  accuracy     Float    @default(0)
+  correctCount Int      @default(0)
+  wrongCount   Int      @default(0)
+  typoCount    Int      @default(0)
+  durationSec  Int      @default(0)
+  missedWords  Json     @default("[]")
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, game, mode, wpm])
+  @@index([userId, createdAt])
+}
+
+model DailyChallengeAttempt {
+  id          String   @id @default(cuid())
+  userId      String
+  dateKey     String   // "YYYY-MM-DD" (UTC)
+  score       Int
+  totalItems  Int      @default(10)
+  durationSec Int      @default(0)
+  pattern     String   // e.g. "1110110111" (1=correct, 0=missed)
+  results     Json     @default("[]")
+  completedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey])
+  @@index([userId, completedAt])
+}

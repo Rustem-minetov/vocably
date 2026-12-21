@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: vocab-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vocab
+      POSTGRES_PASSWORD: vocab_dev_password
+      POSTGRES_DB: vocab
+    ports:
+      - "5432:5432"
+    volumes:
+      - vocab_pgdata:/var/lib/postgresql/data
+
+volumes:
+  vocab_pgdata:
