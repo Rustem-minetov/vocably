@@ -3,6 +3,7 @@ import { SEED_WORDS } from "@/data/seed-words";
 import type { PracticeWord } from "@/lib/modes/types";
 import type { LearningStatus } from "@/lib/srs";
 import type { PartOfSpeech } from "@/data/seed-words";
+import { ensureUserDefaultFolders } from "@/lib/folders";
 
 /**
  * Ensures the seed catalog exists in DB, and returns the seed Word ids.
@@ -50,19 +51,25 @@ export async function ensureUserStarterWords(userId: string) {
     })),
     skipDuplicates: true,
   });
+
+  await ensureUserDefaultFolders(userId, 10);
 }
 
 /**
- * Fetches a user's complete word list enriched with difficulty score, confusion pairs,
+ * Fetches a user's complete word list enriched with folder info, difficulty score, confusion pairs,
  * and recent spelling errors for exercises, weak-word views, and exams.
  */
 export async function getUserPracticeWords(userId: string): Promise<PracticeWord[]> {
   await ensureUserStarterWords(userId);
+  await ensureUserDefaultFolders(userId, 10);
 
   const [rows, confusions, spellingErrors] = await Promise.all([
     prisma.userWord.findMany({
       where: { userId },
-      include: { word: true },
+      include: {
+        word: true,
+        folder: { select: { id: true, name: true } },
+      },
       orderBy: [{ difficultyScore: "desc" }, { dueAt: "asc" }],
     }),
     prisma.wordConfusion.findMany({
@@ -101,6 +108,8 @@ export async function getUserPracticeWords(userId: string): Promise<PracticeWord
     return {
       id: row.word.id,
       userWordId: row.id,
+      folderId: row.folderId,
+      folderName: row.folder?.name ?? null,
       english: row.word.english,
       partOfSpeech: (row.word.partOfSpeech as PartOfSpeech) || "noun",
       definition: row.word.definition,

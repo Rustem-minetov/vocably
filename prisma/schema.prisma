@@ -50,6 +50,7 @@ model User {
   examAttempts          ExamAttempt[]
   gameResults           GameResult[]
   dailyChallengeAttempts DailyChallengeAttempt[]
+  wordFolders           WordFolder[]
 }
 
 model Account {
@@ -122,37 +123,54 @@ model Word {
   @@index([isSeed])
 }
 
+model WordFolder {
+  id        String     @id @default(cuid())
+  userId    String
+  name      String
+  position  Int        @default(0)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userWords UserWord[]
+
+  @@index([userId, position])
+}
+
 model UserWord {
-  id                String    @id @default(cuid())
+  id                String      @id @default(cuid())
   userId            String
   wordId            String
-  status            String    @default("new") // "new" | "learning" | "known"
-  repetitions       Int       @default(0)
-  intervalDays      Int       @default(0)
-  easeFactor        Float     @default(2.5)
-  dueAt             DateTime  @default(now())
+  folderId          String?
+  status            String      @default("new") // "new" | "learning" | "known"
+  repetitions       Int         @default(0)
+  intervalDays      Int         @default(0)
+  easeFactor        Float       @default(2.5)
+  dueAt             DateTime    @default(now())
 
   // Smart weak-word stats
-  attempts          Int       @default(0)
-  correctCount      Int       @default(0)
-  wrongCount        Int       @default(0)
-  spellingFailCount Int       @default(0)
-  avgResponseMs     Int       @default(0)
-  recentHistory     Json      @default("[]") // Last 10: [{ outcome, at, responseMs }]
+  attempts          Int         @default(0)
+  correctCount      Int         @default(0)
+  wrongCount        Int         @default(0)
+  spellingFailCount Int         @default(0)
+  avgResponseMs     Int         @default(0)
+  recentHistory     Json        @default("[]") // Last 10: [{ outcome, at, responseMs }]
   lastErrorAt       DateTime?
   lastReviewedAt    DateTime?
-  difficultyScore   Float     @default(0) // 0..100 computed by src/lib/difficulty.ts
+  difficultyScore   Float       @default(0) // 0..100 computed by src/lib/difficulty.ts
 
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word   Word        @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  folder WordFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
 
   @@unique([userId, wordId])
   @@index([userId, status])
   @@index([userId, dueAt])
   @@index([userId, difficultyScore])
+  @@index([userId, folderId])
 }
 
 model WordConfusion {

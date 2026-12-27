@@ -4,6 +4,8 @@ import type { LearningStatus, ReviewOutcome } from "@/lib/srs";
 export interface PracticeWord {
   id: string; // Word id
   userWordId?: string;
+  folderId?: string | null;
+  folderName?: string | null;
   english: string;
   partOfSpeech: PartOfSpeech;
   definition: string;

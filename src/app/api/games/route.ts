@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getUserPracticeWords } from "@/lib/user-data";
-import { buildGameBatches } from "@/lib/games/engine";
+import { getUserFoldersSummary } from "@/lib/folders";
 import { getUserGamePersonalBests } from "@/lib/games/stats";
 import { gameResultSchema } from "@/lib/validators";
 import { DIFFICULTY_WEIGHTS } from "@/lib/difficulty";
@@ -14,9 +14,10 @@ export async function GET() {
   }
 
   const userId = session.user.id;
-  const [bests, words, user, recentHistory] = await Promise.all([
+  const [bests, words, { folders }, user, recentHistory] = await Promise.all([
     getUserGamePersonalBests(userId),
     getUserPracticeWords(userId),
+    getUserFoldersSummary(userId),
     prisma.user.findUnique({
       where: { id: userId },
       select: { sprintPromptMode: true, soundEnabled: true },
@@ -38,7 +39,12 @@ export async function GET() {
     }),
   ]);
 
-  const batches = buildGameBatches(words, 25);
+  const batches = folders.map((f, index) => ({
+    index,
+    label: `${f.name} (${f.total})`,
+    count: f.total,
+    wordIds: words.filter((w) => w.folderId === f.id).map((w) => w.id),
+  }));
   const weakCount = words.filter(
     (w) => (w.difficultyScore ?? 0) >= DIFFICULTY_WEIGHTS.weakThreshold
   ).length;

@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { wordInputSchema } from "@/lib/validators";
 import { ensureUserStarterWords } from "@/lib/user-data";
+import { getUserFoldersSummary } from "@/lib/folders";
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -12,15 +13,25 @@ export async function GET(req: Request) {
 
   const userId = session.user.id;
   await ensureUserStarterWords(userId);
+  const { folders, unassignedCount } = await getUserFoldersSummary(userId);
 
   const url = new URL(req.url);
   const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
   const status = (url.searchParams.get("status") ?? "").trim();
   const pos = (url.searchParams.get("pos") ?? "").trim();
+  const folderParam = (url.searchParams.get("folder") ?? "").trim();
+
+  const folderWhere =
+    folderParam === "unassigned"
+      ? { folderId: null }
+      : folderParam && folderParam !== "all"
+      ? { folderId: folderParam }
+      : {};
 
   const rows = await prisma.userWord.findMany({
     where: {
       userId,
+      ...folderWhere,
       ...(status && status !== "all" ? { status } : {}),
       word: {
         ...(pos && pos !== "all" ? { partOfSpeech: pos } : {}),
@@ -35,7 +46,10 @@ export async function GET(req: Request) {
           : {}),
       },
     },
-    include: { word: true },
+    include: {
+      word: true,
+      folder: { select: { id: true, name: true } },
+    },
     orderBy: [{ word: { english: "asc" } }],
   });
 
@@ -61,6 +75,8 @@ export async function GET(req: Request) {
   const words = rows.map((row) => ({
     id: row.word.id,
     userWordId: row.id,
+    folderId: row.folderId,
+    folderName: row.folder?.name ?? null,
     english: row.word.english,
     partOfSpeech: row.word.partOfSpeech,
     definition: row.word.definition,
@@ -77,7 +93,7 @@ export async function GET(req: Request) {
     wrongCount: row.wrongCount,
   }));
 
-  return NextResponse.json({ words, summary });
+  return NextResponse.json({ words, summary, folders, unassignedCount });
 }
 
 export async function POST(req: Request) {
@@ -99,6 +115,16 @@ export async function POST(req: Request) {
 
   const data = parsed.data;
 
+  // Validate folder ownership if provided
+  let validFolderId: string | null = null;
+  if (data.folderId) {
+    const folder = await prisma.wordFolder.findFirst({
+      where: { id: data.folderId, userId },
+      select: { id: true },
+    });
+    if (folder) validFolderId = folder.id;
+  }
+
   const created = await prisma.$transaction(async (tx) => {
     const word = await tx.word.create({
       data: {
@@ -117,14 +143,18 @@ export async function POST(req: Request) {
       data: {
         userId,
         wordId: word.id,
+        folderId: validFolderId,
         status: "new",
         dueAt: new Date(),
       },
+      include: { folder: { select: { name: true } } },
     });
 
     return {
       id: word.id,
       userWordId: userWord.id,
+      folderId: userWord.folderId,
+      folderName: userWord.folder?.name ?? null,
       english: word.english,
       partOfSpeech: word.partOfSpeech,
       definition: word.definition,

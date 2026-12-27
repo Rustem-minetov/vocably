@@ -231,7 +231,16 @@ Damerau-Levenshtein distance (adjacent transpositions count as 1 edit):
 - Automated end-to-end API flow verified: register → `/dashboard` redirect (`307`) → exam locked before goal (`400`) → skip survey + save goal → deliberate wrong choice (confusion pair) + wrong spelling + slow response → difficulty score (`80.4` vs `0`) → `/api/weak-words` → weighted mock exam (spelling forced, repeats capped at `2`) → pause/resume/complete → results + review batch scheduling → SSR `200` on `/weak-words`, `/exam`, `/exam/results`, `/settings` → cleanup (`210` seed words, `0` test users).
 - **Known limitation / not yet visually audited**: Automated Chrome browser QA could not attach earlier because Chrome remote debugging wasn't enabled on this host. Visual spot-check of `/onboarding`, `/weak-words`, `/exam`, and dark-theme contrast is recommended in a real browser.
 
-## 10. Suggested Future Improvements
+## 10. Recent Addition: Word Folders & Study Preview (2026-12-27)
+
+- Added `WordFolder` model (`id`, `userId`, `name`, `position`) and nullable `UserWord.folderId` (`onDelete: SetNull`, migration in `prisma/migrations/20261227_word_folders/`).
+- Helpers in `src/lib/folders.ts`: `splitUserWordsIntoFolders`, `ensureUserDefaultFolders` (defaults to 10 words per folder), and `getUserFoldersSummary`.
+- API routes: `GET/POST /api/folders`, `PATCH/DELETE /api/folders/[id]`, `POST /api/folders/split`.
+- `/words` displays a folder grid with progress bars, inline rename/delete, custom folder creation, `Split` modal (`10/15/20/25/30` or custom `3–200`), and per-word folder dropdown.
+- `/practice` now runs a 2-step pre-session flow for signed-in learners: **Pick a folder** → **Study preview** (translations, definitions, examples, Hide/Show toggle, `Enter` to start) → distraction-free Focus Mode strictly scoped to that folder.
+- `/api/games` exposes real user folders as game source batches.
+
+## 11. Suggested Future Improvements
 
 1. Add a **bidirectional confusion view** or dedicated "Confusable pairs" mini-mode directly from `/weak-words`.
 2. Add **Web Speech API / audio pronunciation** (optional quiet speaker button inside feedback state, zero clutter).

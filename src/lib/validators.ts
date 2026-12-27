@@ -33,10 +33,25 @@ export const wordInputSchema = z.object({
   partOfSpeech: z.enum(["noun", "verb", "adjective", "adverb"]).default("noun"),
   example: z.string().trim().max(400).optional().default(""),
   ipa: z.string().trim().max(80).optional().nullable(),
+  folderId: z.string().min(1).nullable().optional(),
 });
 
 export const wordUpdateSchema = wordInputSchema.partial().extend({
   status: z.enum(["new", "learning", "known"]).optional(),
+});
+
+export const folderCreateSchema = z.object({
+  name: z.string().trim().min(1, "Folder name is required").max(60),
+});
+
+export const folderUpdateSchema = z.object({
+  name: z.string().trim().min(1, "Folder name is required").max(60),
+});
+
+export const folderSplitSchema = z.object({
+  size: z.number().int().min(3).max(200),
+  scope: z.enum(["all", "unassigned"]).default("all"),
+  prefix: z.string().trim().min(1).max(30).default("Folder"),
 });
 
 export const importWordsSchema = z.object({

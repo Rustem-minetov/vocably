@@ -42,6 +42,19 @@ export async function PATCH(
     data.example !== undefined ||
     data.ipa !== undefined;
 
+  let nextFolderId: string | null | undefined = undefined;
+  if (data.folderId !== undefined) {
+    if (data.folderId === null || data.folderId === "") {
+      nextFolderId = null;
+    } else {
+      const f = await prisma.wordFolder.findFirst({
+        where: { id: data.folderId, userId },
+        select: { id: true },
+      });
+      nextFolderId = f ? f.id : null;
+    }
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     let targetWordId = wordId;
 
@@ -66,6 +79,7 @@ export async function PATCH(
           data: {
             wordId: cloned.id,
             ...(data.status ? { status: data.status } : {}),
+            ...(nextFolderId !== undefined ? { folderId: nextFolderId } : {}),
           },
         });
       } else {
@@ -83,11 +97,15 @@ export async function PATCH(
       }
     }
 
-    if (data.status && !(hasWordFields && userWord.word.isSeed)) {
+    if (
+      (data.status || nextFolderId !== undefined) &&
+      !(hasWordFields && userWord.word.isSeed)
+    ) {
       await tx.userWord.update({
         where: { id: userWord.id },
         data: {
-          status: data.status,
+          ...(data.status ? { status: data.status } : {}),
+          ...(nextFolderId !== undefined ? { folderId: nextFolderId } : {}),
           ...(data.status === "new"
             ? { repetitions: 0, intervalDays: 0, dueAt: new Date() }
             : {}),
@@ -97,7 +115,7 @@ export async function PATCH(
 
     const fresh = await tx.userWord.findUnique({
       where: { userId_wordId: { userId, wordId: targetWordId } },
-      include: { word: true },
+      include: { word: true, folder: { select: { name: true } } },
     });
     return fresh!;
   });
@@ -106,6 +124,8 @@ export async function PATCH(
     word: {
       id: updated.word.id,
       userWordId: updated.id,
+      folderId: updated.folderId,
+      folderName: updated.folder?.name ?? null,
       english: updated.word.english,
       partOfSpeech: updated.word.partOfSpeech,
       definition: updated.word.definition,
